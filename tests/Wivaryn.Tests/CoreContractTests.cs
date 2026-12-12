@@ -52,6 +52,24 @@ public sealed class CoreContractTests
     public void InvalidTitleIsRejectedBeforeLoadingNativeCode() =>
         Assert.Throws<ArgumentException>(() => new BrowserView(new BrowserOptions { Title = "" }));
 
+    [Fact]
+    public void NativeMessageBoxRejectsEmptyMessageOrTitleBeforeShowing()
+    {
+        Assert.Throws<ArgumentException>(() => NativeMessageBox.Show(""));
+        Assert.Throws<ArgumentException>(() => NativeMessageBox.Show("message", ""));
+    }
+
+    [Theory]
+    [InlineData("message\0suffix", "title")]
+    [InlineData("message", "title\0suffix")]
+    public void NativeMessageBoxRejectsNullTerminatedText(string message, string title) =>
+        Assert.Throws<ArgumentException>(() => NativeMessageBox.Show(message, title));
+
+    [Fact]
+    public void NativeMessageBoxRejectsUnknownIconsBeforeShowing() =>
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            NativeMessageBox.Show("message", icon: (NativeMessageBoxIcon)int.MaxValue));
+
     [Theory]
     [InlineData("title\0suffix", "data")]
     [InlineData("title", "data\0suffix")]
