@@ -3,11 +3,13 @@
 #include "windows_dpi.h"
 #include <shellapi.h>
 #include <dwmapi.h>
+#include <gdiplus.h>
 #include <memory>
 #include <unordered_map>
 
 namespace {
 constexpr UINT tray_message = WM_APP + 71;
+constexpr UINT arrow_message = WM_APP + 72;
 constexpr UINT_PTR click_timer = 71;
 
 struct Menu {
@@ -50,6 +52,70 @@ int shell_error(const char* operation) {
 
 int scale(HWND window, int value) { return MulDiv(value, GetDpiForWindow(window), 96); }
 
+COLORREF menu_text_color(bool dark, bool selected, bool disabled) {
+    return disabled ? RGB(146, 144, 138) :
+        !dark && selected ? RGB(255, 255, 255) :
+        dark ? RGB(238, 236, 230) : RGB(44, 43, 40);
+}
+
+Gdiplus::Status draw_highlight(HDC dc, const RECT& rect, int diameter, bool dark) {
+    ULONG_PTR token = 0;
+    Gdiplus::GdiplusStartupInput input;
+    auto status = Gdiplus::GdiplusStartup(&token, &input, nullptr);
+    if (status != Gdiplus::Ok) return status;
+    {
+        Gdiplus::Graphics graphics(dc);
+        status = graphics.GetLastStatus();
+        Gdiplus::GraphicsPath path;
+        if (status == Gdiplus::Ok) status = path.GetLastStatus();
+        Gdiplus::SolidBrush brush(dark ? Gdiplus::Color(255, 48, 49, 44) :
+            Gdiplus::Color(255, 110, 110, 110));
+        if (status == Gdiplus::Ok) status = brush.GetLastStatus();
+        if (status == Gdiplus::Ok) status = graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+        if (status == Gdiplus::Ok) status = graphics.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
+        if (status == Gdiplus::Ok) status = path.AddArc(rect.left, rect.top, diameter, diameter, 180, 90);
+        if (status == Gdiplus::Ok) status = path.AddArc(rect.right - diameter, rect.top, diameter, diameter, 270, 90);
+        if (status == Gdiplus::Ok) status = path.AddArc(rect.right - diameter, rect.bottom - diameter, diameter, diameter, 0, 90);
+        if (status == Gdiplus::Ok) status = path.AddArc(rect.left, rect.bottom - diameter, diameter, diameter, 90, 90);
+        if (status == Gdiplus::Ok) status = path.CloseFigure();
+        if (status == Gdiplus::Ok) status = graphics.FillPath(&brush, &path);
+    }
+    Gdiplus::GdiplusShutdown(token);
+    return status;
+}
+
+Gdiplus::Status draw_menu_glyph(HDC dc, COLORREF color, float x, float y, UINT dpi, bool arrow) {
+    ULONG_PTR token = 0;
+    Gdiplus::GdiplusStartupInput input;
+    auto status = Gdiplus::GdiplusStartup(&token, &input, nullptr);
+    if (status != Gdiplus::Ok) return status;
+    {
+        const float factor = dpi / 96.0f;
+        Gdiplus::Graphics graphics(dc);
+        status = graphics.GetLastStatus();
+        Gdiplus::Pen pen(Gdiplus::Color(255, GetRValue(color), GetGValue(color), GetBValue(color)),
+            1.25f * factor);
+        if (status == Gdiplus::Ok) status = pen.GetLastStatus();
+        if (status == Gdiplus::Ok) status = graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+        if (status == Gdiplus::Ok) status = pen.SetLineJoin(Gdiplus::LineJoinRound);
+        if (status == Gdiplus::Ok) status = pen.SetStartCap(Gdiplus::LineCapRound);
+        if (status == Gdiplus::Ok) status = pen.SetEndCap(Gdiplus::LineCapRound);
+        Gdiplus::PointF points[3];
+        if (arrow) {
+            points[0] = {x - 2 * factor, y - 3.5f * factor};
+            points[1] = {x + 1.5f * factor, y};
+            points[2] = {x - 2 * factor, y + 3.5f * factor};
+        } else {
+            points[0] = {x - 4 * factor, y};
+            points[1] = {x - factor, y + 2.5f * factor};
+            points[2] = {x + 4 * factor, y - 3 * factor};
+        }
+        if (status == Gdiplus::Ok) status = graphics.DrawLines(&pen, points, 3);
+    }
+    Gdiplus::GdiplusShutdown(token);
+    return status;
+}
+
 bool theme_menu(HMENU menu, HBRUSH background) {
     MENUINFO appearance{sizeof(appearance)};
     appearance.fMask = MIM_BACKGROUND;
@@ -86,9 +152,15 @@ void draw_menu_item(Tray& tray, const DRAWITEMSTRUCT& item) {
     FillRect(item.hDC, &item.rcItem, background);
     DeleteObject(background);
     if (selected) {
-        HBRUSH brush = CreateSolidBrush(tray.dark ? RGB(48, 49, 44) : RGB(238, 236, 231));
-        FillRect(item.hDC, &item.rcItem, brush);
-        DeleteObject(brush);
+        RECT highlight = item.rcItem;
+        InflateRect(&highlight, -scale(tray.window, 4), -scale(tray.window, 2));
+        auto status = draw_highlight(item.hDC, highlight, scale(tray.window, 8), tray.dark);
+        if (status != Gdiplus::Ok) {
+            std::string error = "Draw tray menu highlight failed (GDI+ " +
+                std::to_string(static_cast<int>(status)) + ").";
+            tray.emit(0, error.c_str());
+            return;
+        }
     }
     NONCLIENTMETRICSW metrics{sizeof(metrics)};
     if (!SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS, sizeof(metrics), &metrics, 0,
@@ -102,27 +174,149 @@ void draw_menu_item(Tray& tray, const DRAWITEMSTRUCT& item) {
     int saved = SaveDC(item.hDC);
     SelectObject(item.hDC, font);
     SetBkMode(item.hDC, TRANSPARENT);
-    SetTextColor(item.hDC, disabled ? RGB(146, 144, 138) :
-        tray.dark ? RGB(238, 236, 230) : RGB(44, 43, 40));
+    SetTextColor(item.hDC, menu_text_color(tray.dark, selected, disabled));
     RECT text = item.rcItem;
     text.left += scale(tray.window, 30);
     text.right -= scale(tray.window, 24);
     UINT flags = DT_SINGLELINE | DT_VCENTER | DT_LEFT;
     if (item.itemState & ODS_NOACCEL) flags |= DT_HIDEPREFIX;
     DrawTextW(item.hDC, label->text.c_str(), static_cast<int>(label->text.size()), &text, flags);
-    if (item.itemState & ODS_CHECKED) {
-        RECT check = item.rcItem;
-        check.left += scale(tray.window, 10);
-        check.right = check.left + scale(tray.window, 16);
-        DrawTextW(item.hDC, L"\x2713", 1, &check, DT_SINGLELINE | DT_VCENTER | DT_CENTER);
-    }
-    if (label->submenu) {
-        RECT arrow = item.rcItem;
-        arrow.left = arrow.right - scale(tray.window, 22);
-        DrawTextW(item.hDC, L"\x203A", 1, &arrow, DT_SINGLELINE | DT_VCENTER | DT_CENTER);
-    }
     RestoreDC(item.hDC, saved);
     DeleteObject(font);
+    if (item.itemState & ODS_CHECKED) {
+        auto status = draw_menu_glyph(item.hDC, menu_text_color(tray.dark, selected, disabled),
+            static_cast<float>(item.rcItem.left + scale(tray.window, 18)),
+            (item.rcItem.top + item.rcItem.bottom) / 2.0f, GetDpiForWindow(tray.window), false);
+        if (status != Gdiplus::Ok) {
+            std::string error = "Draw tray menu check failed (GDI+ " +
+                std::to_string(static_cast<int>(status)) + ").";
+            tray.emit(0, error.c_str());
+            return;
+        }
+    }
+    if (label->submenu && tray.tracking) {
+        // User32 draws its arrow after WM_DRAWITEM returns.
+        if (!PostMessageW(tray.window, arrow_message, 0, item.itemID)) {
+            shell_error("Schedule tray submenu arrow");
+            tray.emit(0, wb_error.c_str());
+        }
+    }
+}
+
+enum class MenuItemSearch { found, missing, failed };
+
+MenuItemSearch find_menu_item(HMENU menu, UINT id, HMENU& parent, UINT& position, MENUITEMINFOW& result) {
+    int count = GetMenuItemCount(menu);
+    if (count < 0) return MenuItemSearch::failed;
+    for (int i = 0; i < count; ++i) {
+        MENUITEMINFOW item{sizeof(item)};
+        item.fMask = MIIM_ID | MIIM_STATE | MIIM_SUBMENU;
+        if (!GetMenuItemInfoW(menu, i, TRUE, &item)) return MenuItemSearch::failed;
+        if (item.wID == id) {
+            parent = menu;
+            position = static_cast<UINT>(i);
+            result = item;
+            return MenuItemSearch::found;
+        }
+        if (item.hSubMenu) {
+            auto child = find_menu_item(item.hSubMenu, id, parent, position, result);
+            if (child != MenuItemSearch::missing) return child;
+        }
+    }
+    return MenuItemSearch::missing;
+}
+
+struct PopupSearch {
+    RECT row;
+    HWND window = nullptr;
+};
+
+BOOL CALLBACK find_popup_window(HWND window, LPARAM parameter) {
+    auto& search = *reinterpret_cast<PopupSearch*>(parameter);
+    if (!IsWindowVisible(window)) return TRUE;
+    wchar_t name[16]{};
+    if (!GetClassNameW(window, name, static_cast<int>(std::size(name))) ||
+        wcscmp(name, L"#32768") != 0) return TRUE;
+    RECT bounds{};
+    if (!GetWindowRect(window, &bounds)) return TRUE;
+    if (search.row.left >= bounds.left && search.row.top >= bounds.top &&
+        search.row.right <= bounds.right && search.row.bottom <= bounds.bottom) {
+        search.window = window;
+        return FALSE;
+    }
+    return TRUE;
+}
+
+void redraw_submenu_arrow(Tray& tray, UINT id) {
+    if (!tray.tracking || !tray.menu) return;
+    DpiScope dpi(tray.window);
+    if (!dpi.previous) {
+        shell_error("Configure tray submenu DPI");
+        tray.emit(0, wb_error.c_str());
+        return;
+    }
+    HMENU parent = nullptr;
+    UINT position = 0;
+    MENUITEMINFOW item{sizeof(item)};
+    auto search = find_menu_item(tray.menu->handle, id, parent, position, item);
+    if (search == MenuItemSearch::failed) {
+        shell_error("Find tray submenu item");
+        tray.emit(0, wb_error.c_str());
+        return;
+    }
+    if (search == MenuItemSearch::missing || !item.hSubMenu) return;
+    RECT row{};
+    if (!GetMenuItemRect(tray.window, parent, position, &row)) return;
+    PopupSearch popup{row};
+    EnumThreadWindows(GetCurrentThreadId(), find_popup_window, reinterpret_cast<LPARAM>(&popup));
+    HWND popup_window = popup.window;
+    if (!popup_window) return;
+    POINT top_left{row.left, row.top};
+    POINT bottom_right{row.right, row.bottom};
+    if (!ScreenToClient(popup_window, &top_left) || !ScreenToClient(popup_window, &bottom_right)) {
+        shell_error("Locate tray submenu arrow"); tray.emit(0, wb_error.c_str()); return;
+    }
+    row = {top_left.x, top_left.y, bottom_right.x, bottom_right.y};
+    const int center_y = (row.top + row.bottom) / 2;
+    RECT patch{row.right - scale(popup_window, 22), center_y - scale(popup_window, 7),
+        row.right - scale(popup_window, 2), center_y + scale(popup_window, 7)};
+    HDC dc = GetDC(popup_window);
+    if (!dc) { shell_error("Get tray submenu drawing context"); tray.emit(0, wb_error.c_str()); return; }
+    int saved = SaveDC(dc);
+    bool selected = (item.fState & MFS_HILITE) != 0;
+    bool disabled = (item.fState & (MFS_DISABLED | MFS_GRAYED)) != 0;
+    HBRUSH background = CreateSolidBrush(tray.dark ? RGB(38, 39, 36) : RGB(255, 255, 255));
+    if (!saved || !background) {
+        if (saved) RestoreDC(dc, saved);
+        if (background) DeleteObject(background);
+        ReleaseDC(popup_window, dc);
+        tray.emit(0, "Cannot create tray submenu arrow drawing resources."); return;
+    }
+    bool ok = FillRect(dc, &patch, background) != 0;
+    Gdiplus::Status status = Gdiplus::Ok;
+    if (ok && selected) {
+        RECT highlight = row;
+        InflateRect(&highlight, -scale(popup_window, 4), -scale(popup_window, 2));
+        if (IntersectClipRect(dc, patch.left, patch.top, patch.right, patch.bottom) == ERROR)
+            ok = false;
+        else
+            status = draw_highlight(dc, highlight, scale(popup_window, 8), tray.dark);
+    }
+    if (ok && status == Gdiplus::Ok) {
+        status = draw_menu_glyph(dc, menu_text_color(tray.dark, selected, disabled),
+            static_cast<float>(row.right - scale(popup_window, 12)),
+            static_cast<float>(center_y), GetDpiForWindow(popup_window), true);
+    }
+    RestoreDC(dc, saved);
+    DeleteObject(background);
+    ReleaseDC(popup_window, dc);
+    if (status != Gdiplus::Ok) {
+        std::string error = "Draw tray submenu arrow failed (GDI+ " +
+            std::to_string(static_cast<int>(status)) + ").";
+        tray.emit(0, error.c_str());
+    } else if (!ok) {
+        tray.emit(0, "Cannot draw tray submenu arrow.");
+    }
 }
 
 bool add_icon(Tray& tray) {
@@ -246,6 +440,10 @@ LRESULT CALLBACK tray_proc(HWND window, UINT message, WPARAM wparam, LPARAM lpar
         SetWindowLongPtrW(window, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(tray));
     }
     if (tray) {
+        if (message == arrow_message) {
+            redraw_submenu_arrow(*tray, static_cast<UINT>(lparam));
+            return 0;
+        }
         if (message == WM_ENTERIDLE && wparam == MSGF_MENU && tray->themed) {
             HWND popup_window = reinterpret_cast<HWND>(lparam);
             if (popup_window && popup_window != tray->rounded_popup) {
