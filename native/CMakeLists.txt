@@ -22,7 +22,7 @@ if(WIN32)
     endif()
     target_link_libraries(wivaryn_native PRIVATE
         "${WEBVIEW2_SDK_DIR}/${WV2_ARCH}/WebView2LoaderStatic.lib"
-        user32 ole32 oleaut32 shlwapi version shell32 gdi32 dwmapi)
+        user32 ole32 oleaut32 shlwapi version shell32 gdi32 gdiplus dwmapi)
     target_compile_definitions(wivaryn_native PRIVATE UNICODE _UNICODE NOMINMAX)
     set_target_properties(wivaryn_native PROPERTIES
         MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
