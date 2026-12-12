@@ -248,17 +248,17 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
 void initialize_controller(const Owner& state, ICoreWebView2Controller* controller) {
     state->controller = controller;
     HRESULT hr = controller->get_CoreWebView2(&state->view);
-    if (FAILED(hr)) { state->emit(3, hresult("get_CoreWebView2", hr)); return; }
+    if (FAILED(hr)) { state->emit(11, hresult("get_CoreWebView2", hr)); return; }
     hr = state->apply_webview_theme();
-    if (FAILED(hr)) { state->emit(3, hresult("Configure WebView2 theme", hr)); return; }
+    if (FAILED(hr)) { state->emit(11, hresult("Configure WebView2 theme", hr)); return; }
     state->visibility_changed(IsWindowVisible(state->window) && !IsIconic(state->window));
     ComPtr<ICoreWebView2Settings> settings;
     hr = state->view->get_Settings(&settings);
-    if (FAILED(hr)) { state->emit(3, hresult("get_Settings", hr)); return; }
+    if (FAILED(hr)) { state->emit(11, hresult("get_Settings", hr)); return; }
     hr = settings->put_AreDevToolsEnabled(state->developer_tools);
-    if (FAILED(hr)) { state->emit(3, hresult("Configure developer tools", hr)); return; }
+    if (FAILED(hr)) { state->emit(11, hresult("Configure developer tools", hr)); return; }
     hr = settings->put_AreDefaultContextMenusEnabled(state->default_context_menu);
-    if (FAILED(hr)) { state->emit(3, hresult("Configure default context menu", hr)); return; }
+    if (FAILED(hr)) { state->emit(11, hresult("Configure default context menu", hr)); return; }
 
     std::weak_ptr<Browser> weak = state;
     EventRegistrationToken token{};
@@ -284,7 +284,7 @@ void initialize_controller(const Owner& state, ICoreWebView2Controller* controll
                     }
                     return S_OK;
                 }).Get(), &token);
-        if (FAILED(hr)) { state->emit(3, hresult("Register external link handler", hr)); return; }
+        if (FAILED(hr)) { state->emit(11, hresult("Register external link handler", hr)); return; }
         hr = state->view->add_NewWindowRequested(
             Callback<ICoreWebView2NewWindowRequestedEventHandler>(
                 [weak](ICoreWebView2*, ICoreWebView2NewWindowRequestedEventArgs* args) -> HRESULT {
@@ -306,7 +306,7 @@ void initialize_controller(const Owner& state, ICoreWebView2Controller* controll
                     }
                     return S_OK;
                 }).Get(), &token);
-        if (FAILED(hr)) { state->emit(3, hresult("Register external popup handler", hr)); return; }
+        if (FAILED(hr)) { state->emit(11, hresult("Register external popup handler", hr)); return; }
     }
     if (state->app) {
         state->app->environment = state->environment;
@@ -314,11 +314,11 @@ void initialize_controller(const Owner& state, ICoreWebView2Controller* controll
             if (auto owner = weak.lock()) owner->emit(kind, text);
         };
         hr = state->app->install(state->view.Get());
-        if (FAILED(hr)) { state->emit(3, hresult("Install local application policy", hr)); return; }
+        if (FAILED(hr)) { state->emit(11, hresult("Install local application policy", hr)); return; }
         hr = settings->put_AreHostObjectsAllowed(FALSE);
-        if (FAILED(hr)) { state->emit(3, hresult("Disable host objects", hr)); return; }
+        if (FAILED(hr)) { state->emit(11, hresult("Disable host objects", hr)); return; }
         hr = settings->put_AreDefaultScriptDialogsEnabled(FALSE);
-        if (FAILED(hr)) { state->emit(3, hresult("Disable script dialogs", hr)); return; }
+        if (FAILED(hr)) { state->emit(11, hresult("Disable script dialogs", hr)); return; }
     }
     hr = state->view->add_WebMessageReceived(
         Callback<ICoreWebView2WebMessageReceivedEventHandler>(
@@ -335,7 +335,7 @@ void initialize_controller(const Owner& state, ICoreWebView2Controller* controll
                 }
                 return S_OK;
             }).Get(), &token);
-    if (FAILED(hr)) { state->emit(3, hresult("Register message handler", hr)); return; }
+    if (FAILED(hr)) { state->emit(11, hresult("Register message handler", hr)); return; }
 
     hr = state->view->add_NavigationCompleted(
         Callback<ICoreWebView2NavigationCompletedEventHandler>(
@@ -357,7 +357,7 @@ void initialize_controller(const Owner& state, ICoreWebView2Controller* controll
                 }
                 return S_OK;
             }).Get(), &token);
-    if (FAILED(hr)) { state->emit(3, hresult("Register navigation handler", hr)); return; }
+    if (FAILED(hr)) { state->emit(11, hresult("Register navigation handler", hr)); return; }
 
     hr = state->view->add_ProcessFailed(Callback<ICoreWebView2ProcessFailedEventHandler>(
         [weak](ICoreWebView2*, ICoreWebView2ProcessFailedEventArgs* args) -> HRESULT {
@@ -369,7 +369,7 @@ void initialize_controller(const Owner& state, ICoreWebView2Controller* controll
             }
             return S_OK;
         }).Get(), &token);
-    if (FAILED(hr)) { state->emit(3, hresult("Register process handler", hr)); return; }
+    if (FAILED(hr)) { state->emit(11, hresult("Register process handler", hr)); return; }
 
     std::wstring bridge =
         L"window.external = window.external || {};"
@@ -381,7 +381,7 @@ void initialize_controller(const Owner& state, ICoreWebView2Controller* controll
         Callback<ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler>(
             [weak](HRESULT result, LPCWSTR) -> HRESULT {
                 if (auto state = weak.lock(); state && state->alive && state->window) {
-                    if (FAILED(result)) state->emit(3, hresult("Install messaging bridge", result));
+                    if (FAILED(result)) state->emit(11, hresult("Install messaging bridge", result));
                     else {
                         state->ready = true;
                         if (state->has_navigation) {
@@ -392,7 +392,7 @@ void initialize_controller(const Owner& state, ICoreWebView2Controller* controll
                 }
                 return S_OK;
             }).Get());
-    if (FAILED(hr)) state->emit(3, hresult("Install messaging bridge", hr));
+    if (FAILED(hr)) state->emit(11, hresult("Install messaging bridge", hr));
 }
 }
 
@@ -451,7 +451,7 @@ static void* create_browser(void* parent, const char* title, int width, int heig
             [state](HRESULT result, ICoreWebView2Environment* environment) -> HRESULT {
                 if (!state->alive || !state->window) return S_OK;
                 if (FAILED(result) || !environment) {
-                    state->emit(3, hresult("Create WebView2 environment; install the WebView2 Runtime", result));
+                    state->emit(11, hresult("Create WebView2 environment; install the WebView2 Runtime", result));
                     return S_OK;
                 }
                 state->environment = environment;
@@ -463,11 +463,11 @@ static void* create_browser(void* parent, const char* title, int width, int heig
                                 return S_OK;
                             }
                             if (FAILED(result) || !controller)
-                                state->emit(3, hresult("Create WebView2 controller", result));
+                                state->emit(11, hresult("Create WebView2 controller", result));
                             else initialize_controller(state, controller);
                             return S_OK;
                         }).Get());
-                if (FAILED(hr)) state->emit(3, hresult("Create WebView2 controller", hr));
+                if (FAILED(hr)) state->emit(11, hresult("Create WebView2 controller", hr));
                 return S_OK;
             }).Get());
     if (FAILED(hr)) {
