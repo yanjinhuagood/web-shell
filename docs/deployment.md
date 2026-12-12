@@ -26,7 +26,7 @@ BrowserApplication.Run();
 
 托盘功能支持 Windows、macOS 和 Linux，但 Linux 需要桌面环境提供 AppIndicator 运行时。`TrayIcon` 操作与菜单更新应在创建该对象的 UI 线程进行。托盘双击事件目前仅 Windows 支持。
 
-TrayDemo 在 Windows 调用 `browser.SetWindowTheme(dark: true, backgroundRgb: 0x1E1F1D)` 和 `tray.SetMenuTheme(dark: true)` 使用深色窗口和菜单；菜单也可传入 `false` 使用浅色主题。子菜单箭头仍由系统绘制，浅色主题的选中项使用深色背景以提高箭头对比度。这些主题 API 仅支持 Windows；macOS 和 Linux 使用系统原生窗口和菜单。
+TrayDemo 在 Windows 默认使用深色窗口和菜单，可从托盘的 Theme 子菜单切换 Light 和 Dark；关闭窗口后仍可切换托盘菜单。窗口主题会影响共用同一 WebView2 用户配置的其他 WebView。Windows 主题菜单在系统绘制后覆盖子菜单箭头，使其颜色与文字一致；系统菜单行为保持不变，但绘制效果可能因 Windows 版本和 DPI 而异。这些主题 API 仅支持 Windows；macOS 和 Linux 使用系统原生窗口和菜单。
 
 更多菜单、勾选项和关闭窗口后留驻托盘的示例见 [TrayDemo](https://github.com/wivaryn/wivaryn/blob/main/samples/TrayDemo/Program.cs)。
 
