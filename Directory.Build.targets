@@ -6,7 +6,7 @@
     <BrowserNativeLibraryName Condition="$(BrowserNativeRid.StartsWith('osx-'))">libwivaryn_native.dylib</BrowserNativeLibraryName>
     <BrowserNativeLibraryName Condition="$(BrowserNativeRid.StartsWith('linux-'))">libwivaryn_native.so</BrowserNativeLibraryName>
   </PropertyGroup>
-  <ItemGroup Condition="'$(MSBuildProjectName)' != 'WebView2Sdk'">
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'WebView2Sdk' And '$(MSBuildProjectName)' != 'WivarynDemo'">
     <None Include="$(MSBuildThisFileDirectory)artifacts\native\$(BrowserNativeRid)\$(BrowserNativeLibraryName)" Condition="Exists('$(MSBuildThisFileDirectory)artifacts\native\$(BrowserNativeRid)\$(BrowserNativeLibraryName)')" Link="%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
