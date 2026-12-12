@@ -114,6 +114,9 @@ jobs:
           grep -Fxq 'runtimes/linux-arm64/native/libwivaryn_native.so' <<< "$entries"
           grep -Fxq 'runtimes/osx-x64/native/libwivaryn_native.dylib' <<< "$entries"
           grep -Fxq 'runtimes/osx-arm64/native/libwivaryn_native.dylib' <<< "$entries"
+          grep -Fxq 'templates/wivaryn/wwwroot/logo.png' <<< "$entries"
+          nuspec="$(unzip -p "$package" '*.nuspec')"
+          grep -Fq '<icon>templates/wivaryn/wwwroot/logo.png</icon>' <<< "$nuspec"
 
       - uses: actions/upload-artifact@v4
         with:
