@@ -4,7 +4,11 @@
     <AssemblyName>Wivaryn</AssemblyName>
     <RootNamespace>Wivaryn</RootNamespace>
     <PackageId>Wivaryn</PackageId>
+    <Title>Wivaryn</Title>
     <Description>NativeAOT-compatible system WebView hosting for console applications.</Description>
+    <PackageProjectUrl>https://wivaryn.github.io/wivaryn/</PackageProjectUrl>
+    <RepositoryType>git</RepositoryType>
+    <RepositoryUrl>https://github.com/wivaryn/wivaryn</RepositoryUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageIcon>templates/wivaryn/wwwroot/logo.png</PackageIcon>
   </PropertyGroup>
